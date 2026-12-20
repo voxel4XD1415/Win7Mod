@@ -84,6 +84,11 @@ public class NetState extends PersistentState {
         markDirty();
     }
 
+    public List<String> getInbox(String addr) {
+        List<String> l = inbox.get(addr);
+        return l == null ? new ArrayList<>() : new ArrayList<>(l);
+    }
+
     public List<String> takeInbox(String addr) {
         List<String> l = inbox.remove(addr);
         markDirty();

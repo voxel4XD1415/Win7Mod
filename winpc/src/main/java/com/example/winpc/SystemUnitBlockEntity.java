@@ -19,6 +19,7 @@ public class SystemUnitBlockEntity extends BlockEntity {
     private final Map<String, String> e = new TreeMap<>();
     private boolean hasFlash = false;
     private String address = "";
+    private String password = "";
 
     public SystemUnitBlockEntity(BlockPos pos, BlockState state) {
         super(WinPcMod.SYSTEM_UNIT_BE, pos, state);
@@ -96,6 +97,19 @@ public class SystemUnitBlockEntity extends BlockEntity {
         return stack;
     }
 
+    public boolean hasPassword() {
+        return !password.isEmpty();
+    }
+
+    public boolean checkPassword(String p) {
+        return password.equals(p);
+    }
+
+    public void setPassword(String p) {
+        password = p;
+        markDirty();
+    }
+
     public String ensureAddress(NetState ns) {
         if (address.isEmpty()) {
             address = ns.newAddress();
@@ -169,6 +183,7 @@ public class SystemUnitBlockEntity extends BlockEntity {
         nbt.put("e", mapToNbt(e));
         nbt.putBoolean("hasFlash", hasFlash);
         nbt.putString("addr", address);
+        nbt.putString("pass", password);
     }
 
     @Override
@@ -180,5 +195,6 @@ public class SystemUnitBlockEntity extends BlockEntity {
         nbtToMap(nbt.getCompound("e"), e);
         hasFlash = nbt.getBoolean("hasFlash");
         address = nbt.getString("addr");
+        password = nbt.getString("pass");
     }
 }

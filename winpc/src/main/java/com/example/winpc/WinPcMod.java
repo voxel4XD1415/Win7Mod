@@ -51,6 +51,15 @@ public class WinPcMod implements ModInitializer {
                     Block.createCuboidShape(6, 0, 5, 10, 2, 11),
                     Block.createCuboidShape(5, 0, 6, 11, 2, 10)));
 
+    public static final Block PRINTER = register("printer",
+            new FlatDeviceBlock(AbstractBlock.Settings.create()
+                    .mapColor(MapColor.GRAY)
+                    .strength(1.5f)
+                    .sounds(BlockSoundGroup.METAL)
+                    .nonOpaque(),
+                    Block.createCuboidShape(2, 0, 3, 14, 6, 13),
+                    Block.createCuboidShape(3, 0, 2, 13, 6, 14)));
+
     public static final Item FLASH_DRIVE = Registry.register(Registries.ITEM,
             new Identifier(MOD_ID, "flash_drive"), new Item(new Item.Settings().maxCount(1)));
 
@@ -73,6 +82,7 @@ public class WinPcMod implements ModInitializer {
             entries.add(SYSTEM_UNIT);
             entries.add(KEYBOARD);
             entries.add(MOUSE);
+            entries.add(PRINTER);
             entries.add(FLASH_DRIVE);
         });
     }

@@ -11,5 +11,6 @@
   "item.winpc.flash_drive": "Флешка",
   "message.winpc.flash_in": "Флешка вставлена (диск E:)",
   "message.winpc.flash_out": "Флешка извлечена",
-  "message.winpc.flash_busy": "Флешка уже вставлена. Shift+ПКМ пустой рукой, чтобы достать"
+  "message.winpc.flash_busy": "Флешка уже вставлена. Shift+ПКМ пустой рукой, чтобы достать",
+  "block.winpc.printer": "Принтер"
 }

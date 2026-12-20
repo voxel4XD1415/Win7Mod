@@ -4,6 +4,7 @@
     "winpc:monitor",
     "winpc:system_unit",
     "winpc:keyboard",
-    "winpc:mouse"
+    "winpc:mouse",
+    "winpc:printer"
   ]
 }

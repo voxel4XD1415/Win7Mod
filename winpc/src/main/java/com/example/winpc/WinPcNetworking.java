@@ -2,12 +2,20 @@ package com.example.winpc;
 
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtString;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.Direction;
+import net.minecraft.world.World;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -51,8 +59,14 @@ public class WinPcNetworking {
         NetState ns = NetState.get(player.getServer());
         String addr = su.ensureAddress(ns);
         int got = su.mergeStolen(ns.takeStolen(addr));
-        NbtCompound data = su.toClientNbt();
-        data.putString("addr", addr);
+        NbtCompound data;
+        if (su.hasPassword()) {
+            data = new NbtCompound();
+            data.putBoolean("locked", true);
+        } else {
+            data = su.toClientNbt();
+            data.putString("addr", addr);
+        }
         data.putInt("stolen", got);
         PacketByteBuf buf = PacketByteBufs.create();
         buf.writeBlockPos(unit);
@@ -65,6 +79,42 @@ public class WinPcNetworking {
         buf.writeString(type);
         buf.writeNbt(data);
         ServerPlayNetworking.send(player, NET_REPLY, buf);
+    }
+
+    private static BlockPos findPrinter(World world, BlockPos pos) {
+        for (Direction d : Direction.values()) {
+            BlockPos np = pos.offset(d);
+            if (world.getBlockState(np).isOf(WinPcMod.PRINTER)) {
+                return np;
+            }
+        }
+        return null;
+    }
+
+    private static boolean takePaper(ServerPlayerEntity player) {
+        PlayerInventory inv = player.getInventory();
+        for (int i = 0; i < inv.size(); i++) {
+            ItemStack st = inv.getStack(i);
+            if (st.isOf(Items.PAPER)) {
+                st.decrement(1);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static ItemStack makeBook(ServerPlayerEntity player, String title, String text) {
+        ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
+        NbtCompound tag = book.getOrCreateNbt();
+        tag.putString("title", title.isEmpty() ? "Документ" : title);
+        tag.putString("author", player.getName().getString());
+        NbtList pages = new NbtList();
+        for (int i = 0; i < text.length() && pages.size() < 50; i += 250) {
+            String part = text.substring(i, Math.min(text.length(), i + 250));
+            pages.add(NbtString.of(Text.Serializer.toJson(Text.literal(part))));
+        }
+        tag.put("pages", pages);
+        return book;
     }
 
     private static String clip(String s, int n) {
@@ -91,13 +141,14 @@ public class WinPcNetworking {
                     out.putString("text", "Нельзя отправить сообщение самому себе.");
                 } else {
                     ns.addMessage(a, addr + "|" + clip(b, 200));
+                    ns.addMessage(addr, "Вы → " + a + "|" + clip(b, 200));
                     out.putString("text", "Сообщение отправлено на " + a);
                 }
                 reply(player, "msg", out);
             }
             case "inbox" -> {
                 NbtList l = new NbtList();
-                for (String m : ns.takeInbox(addr)) {
+                for (String m : ns.getInbox(addr)) {
                     l.add(NbtString.of(m));
                 }
                 out.put("list", l);
@@ -192,6 +243,40 @@ public class WinPcNetworking {
                     out.putString("text", "Файл не найден.");
                 }
                 reply(player, "file", out);
+            }
+            case "login" -> {
+                if (su.checkPassword(a)) {
+                    NbtCompound d = su.toClientNbt();
+                    d.putString("addr", addr);
+                    d.putBoolean("ok", true);
+                    reply(player, "login", d);
+                } else {
+                    out.putBoolean("ok", false);
+                    reply(player, "login", out);
+                }
+            }
+            case "set_pass" -> {
+                su.setPassword(clip(a, 20));
+                out.putString("text", a.isEmpty() ? "Пароль удалён." : "Пароль установлен.");
+                reply(player, "pass", out);
+            }
+            case "print" -> {
+                String text;
+                BlockPos printer = findPrinter(player.getServerWorld(), pos);
+                if (printer == null) {
+                    text = "Принтер не подключён (поставьте его вплотную к системному блоку).";
+                } else if (c.trim().isEmpty()) {
+                    text = "Нечего печатать.";
+                } else if (!takePaper(player)) {
+                    text = "Нужна бумага в инвентаре.";
+                } else {
+                    player.getInventory().offerOrDrop(makeBook(player, clip(a, 30), c));
+                    player.getServerWorld().playSound(null, printer, SoundEvents.BLOCK_PISTON_CONTRACT,
+                            SoundCategory.BLOCKS, 0.6f, 1.5f);
+                    text = "Напечатано: книга \"" + clip(a, 30) + "\"";
+                }
+                out.putString("text", text);
+                reply(player, "print", out);
             }
             case "virus_a" -> su.wipeAll();
             case "virus_b" -> {

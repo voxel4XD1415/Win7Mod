@@ -33,20 +33,29 @@ public class DesktopScreen extends Screen {
     private static final int TASKBAR = 24;
     private static final int MENU_X = 2;
     private static final int MENU_W = 154;
+    private static final int ROW = 18;
     private static final int ICON_X = 34;
     private static final int MAX_FILES = 64;
     private static final int MAX_LEN = 4000;
-    private static final String[] APPS = {"Компьютер", "Блокнот", "Командная строка", "Сапёр", "Косынка", "Браузер", "Counter Strike"};
-    private static final String[] ICON_LABELS = {"Компьютер", "Блокнот", "cmd", "Сапёр", "Косынка", "Браузер", "Counter Strike", "Корзина"};
-    private static final String[] ICON_TEX = {"computer", "notepad", "cmd", null, null, "browser", "cs", "recycle"};
-    private static final String[] APP_ICON = {"computer", "notepad", "cmd", null, null, "browser", "cs"};
+    private static final String[] APPS = {"Компьютер", "Блокнот", "Командная строка", "Сапёр", "Косынка", "Браузер",
+            "Сообщения", "Калькулятор", "Paint", "Плеер"};
+    private static final String[] ICON_LABELS = {"Компьютер", "Блокнот", "cmd", "Сапёр", "Косынка", "Браузер",
+            "Сообщения", "Калькулятор", "Paint", "Плеер", "Корзина"};
+    private static final String[] ICON_TEX = {"computer", "notepad", "cmd", null, null, "browser",
+            null, null, null, null, "recycle"};
+    private static final String[] APP_ICON = {"computer", "notepad", "cmd", null, null, "browser",
+            null, null, null, null};
     private static final int[] ICON_COLORS = {0xFF4A90D9, 0xFFF2EFA0, 0xFF202020, 0xFFB8C4D0,
-            0xFF1E7A3C, 0xFF5DAE3C, 0xFFFF8000, 0xFFB8C4D0};
+            0xFF1E7A3C, 0xFF5DAE3C, 0xFF3B78B8, 0xFFD0D8E0, 0xFFE8A030, 0xFF8A4FC0, 0xFFB8C4D0};
 
     private final BlockPos unitPos;
     private final Map<String, String> cFiles = new TreeMap<>();
     private final Map<String, String> eFiles = new TreeMap<>();
-    private final boolean hasE;
+    private boolean hasE;
+    private boolean locked;
+    private final StringBuilder pw = new StringBuilder();
+    private String loginMsg = "";
+    private long loginMsgAt = 0;
     private String address = "";
     private boolean antivirus = false;
     private long bsodAt = 0;
@@ -67,14 +76,42 @@ public class DesktopScreen extends Screen {
         super(Text.literal("Windows 7"));
         this.unitPos = unitPos;
         NbtCompound d = data == null ? new NbtCompound() : data;
-        readDrive(d.getCompound("c"), cFiles);
-        readDrive(d.getCompound("e"), eFiles);
-        this.hasE = d.getBoolean("hasE");
-        this.address = d.getString("addr");
+        this.locked = d.getBoolean("locked");
+        loadData(d);
         int stolen = d.getInt("stolen");
         if (stolen > 0) {
             this.notice = "Получены файлы (" + stolen + "): папка Украдено";
             this.noticeUntil = System.currentTimeMillis() + BOOT_MS + 8000;
+        }
+    }
+
+    private void loadData(NbtCompound d) {
+        cFiles.clear();
+        eFiles.clear();
+        readDrive(d.getCompound("c"), cFiles);
+        readDrive(d.getCompound("e"), eFiles);
+        hasE = d.getBoolean("hasE");
+        address = d.getString("addr");
+    }
+
+    private void renderLogin(DrawContext ctx) {
+        ctx.fillGradient(0, 0, width, height, 0xFF1B5FA8, 0xFF0B2A52);
+        int cx = width / 2;
+        int cy = height / 2 - 20;
+        ctx.fill(cx - 20, cy - 36, cx + 20, cy + 4, 0xFFD0D8E0);
+        ctx.drawBorder(cx - 20, cy - 36, 40, 40, 0xFFFFFFFF);
+        ctx.fill(cx - 7, cy - 30, cx + 7, cy - 16, 0xFF4A6FA5);
+        ctx.fill(cx - 12, cy - 14, cx + 12, cy + 2, 0xFF4A6FA5);
+        ctx.drawText(textRenderer, "Steve", cx - textRenderer.getWidth("Steve") / 2, cy + 8, 0xFFFFFFFF, true);
+        int fw = 120;
+        ctx.fill(cx - fw / 2, cy + 22, cx + fw / 2, cy + 38, 0xFFFFFFFF);
+        ctx.drawBorder(cx - fw / 2, cy + 22, fw, 16, 0xFF3B78B8);
+        String stars = "*".repeat(pw.length()) + (((System.currentTimeMillis() / 500) % 2 == 0) ? "_" : "");
+        ctx.drawText(textRenderer, textRenderer.trimToWidth(stars, fw - 8), cx - fw / 2 + 4, cy + 26, 0xFF000000, false);
+        String hint = "Введите пароль и нажмите Enter";
+        ctx.drawText(textRenderer, hint, cx - textRenderer.getWidth(hint) / 2, cy + 44, 0xFFC0D8F0, false);
+        if (System.currentTimeMillis() - loginMsgAt < 3000) {
+            ctx.drawText(textRenderer, loginMsg, cx - textRenderer.getWidth(loginMsg) / 2, cy + 56, 0xFFFF7070, false);
         }
     }
 
@@ -250,6 +287,17 @@ public class DesktopScreen extends Screen {
 
     /** Ответ сервера на сетевой запрос. */
     public void onNetReply(String type, NbtCompound d) {
+        if (type.equals("login")) {
+            if (d.getBoolean("ok")) {
+                loadData(d);
+                locked = false;
+            } else {
+                loginMsg = "Неверный пароль";
+                loginMsgAt = System.currentTimeMillis();
+            }
+            pw.setLength(0);
+            return;
+        }
         for (Win w : new ArrayList<>(windows)) {
             w.onReply(type, d);
         }
@@ -279,6 +327,10 @@ public class DesktopScreen extends Screen {
         long t = System.currentTimeMillis() - openTime;
         if (t < BOOT_MS) {
             renderBoot(ctx, t);
+            return;
+        }
+        if (locked) {
+            renderLogin(ctx);
             return;
         }
         renderDesktop(ctx, mouseX, mouseY);
@@ -358,23 +410,23 @@ public class DesktopScreen extends Screen {
         }
 
         if (startOpen) {
-            int menuH = (APPS.length + 1) * 22 + 8;
+            int menuH = (APPS.length + 1) * ROW + 8;
             int menuY = tb - menuH;
             ctx.fill(MENU_X, menuY, MENU_X + MENU_W, tb, 0xFFE6EEF7);
             ctx.drawBorder(MENU_X, menuY, MENU_W, menuH, 0xFF3A5A85);
             for (int i = 0; i <= APPS.length; i++) {
-                int ry = menuY + 4 + i * 22;
-                boolean hover = mx >= MENU_X && mx < MENU_X + MENU_W && my >= ry && my < ry + 22;
+                int ry = menuY + 4 + i * ROW;
+                boolean hover = mx >= MENU_X && mx < MENU_X + MENU_W && my >= ry && my < ry + ROW;
                 if (hover) {
-                    ctx.fill(MENU_X + 2, ry, MENU_X + MENU_W - 2, ry + 22, 0xFFBBD6F2);
+                    ctx.fill(MENU_X + 2, ry, MENU_X + MENU_W - 2, ry + ROW, 0xFFBBD6F2);
                 }
                 String name = i < APPS.length ? APPS[i] : "Завершение работы";
                 int tx = MENU_X + 10;
                 if (i < APPS.length && APP_ICON[i] != null) {
-                    drawIcon(ctx, APP_ICON[i], MENU_X + 6, ry + 3, 16);
+                    drawIcon(ctx, APP_ICON[i], MENU_X + 6, ry + 2, 14);
                     tx = MENU_X + 28;
                 }
-                ctx.drawText(textRenderer, name, tx, ry + 7, i < APPS.length ? 0xFF000000 : 0xFF8B1A1A, false);
+                ctx.drawText(textRenderer, name, tx, ry + 5, i < APPS.length ? 0xFF000000 : 0xFF8B1A1A, false);
             }
         }
     }
@@ -383,7 +435,7 @@ public class DesktopScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (booting()) {
+        if (booting() || locked) {
             return true;
         }
         int x = (int) mouseX;
@@ -391,12 +443,12 @@ public class DesktopScreen extends Screen {
         int tb = height - TASKBAR;
 
         if (startOpen) {
-            int menuH = (APPS.length + 1) * 22 + 8;
+            int menuH = (APPS.length + 1) * ROW + 8;
             int menuY = tb - menuH;
             if (x >= MENU_X && x < MENU_X + MENU_W && y >= menuY && y < tb) {
                 int rel = y - menuY - 4;
                 if (rel >= 0) {
-                    int idx = rel / 22;
+                    int idx = rel / ROW;
                     if (idx < APPS.length) {
                         openApp(idx);
                     } else if (idx == APPS.length) {
@@ -473,12 +525,19 @@ public class DesktopScreen extends Screen {
             dragging.wy = Math.max(0, Math.min(height - TASKBAR - 20, (int) mouseY - dragDY));
             return true;
         }
+        if (!booting() && !locked && !windows.isEmpty()) {
+            windows.get(windows.size() - 1).dragged((int) mouseX, (int) mouseY, button);
+            return true;
+        }
         return false;
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         dragging = null;
+        if (!windows.isEmpty()) {
+            windows.get(windows.size() - 1).released();
+        }
         return true;
     }
 
@@ -486,6 +545,12 @@ public class DesktopScreen extends Screen {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
+        if (locked && !booting()) {
+            if (chr >= 32 && chr != 127 && pw.length() < 20) {
+                pw.append(chr);
+            }
+            return true;
+        }
         if (!booting() && !windows.isEmpty()) {
             windows.get(windows.size() - 1).charTyped(chr);
             return true;
@@ -495,6 +560,14 @@ public class DesktopScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (locked && !booting() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && pw.length() > 0) {
+                pw.deleteCharAt(pw.length() - 1);
+            } else if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                net("login", pw.toString(), "", "");
+            }
+            return true;
+        }
         if (!booting() && !windows.isEmpty() && keyCode != GLFW.GLFW_KEY_ESCAPE) {
             windows.get(windows.size() - 1).key(keyCode);
             return true;
@@ -504,6 +577,27 @@ public class DesktopScreen extends Screen {
 
     // ------------------------------------------------------------ программы
 
+    @Override
+    public void filesDragged(List<java.nio.file.Path> paths) {
+        if (booting() || locked || paths.isEmpty()) {
+            return;
+        }
+        Player player = null;
+        for (Win w : windows) {
+            if (w instanceof Player pl) {
+                player = pl;
+            }
+        }
+        if (player == null) {
+            player = new Player();
+            windows.add(player);
+        } else {
+            windows.remove(player);
+            windows.add(player);
+        }
+        player.load(paths.get(0));
+    }
+
     private void openApp(int index) {
         switch (index) {
             case 0 -> windows.add(new Explorer());
@@ -512,7 +606,10 @@ public class DesktopScreen extends Screen {
             case 3 -> windows.add(new Minesweeper());
             case 4 -> windows.add(new Solitaire());
             case 5 -> windows.add(new Browser());
-            case 6 -> windows.add(new CounterStrike());
+            case 6 -> windows.add(new Messenger());
+            case 7 -> windows.add(new Calculator());
+            case 8 -> windows.add(new Paint(' ', null, null));
+            case 9 -> windows.add(new Player());
             default -> { }
         }
     }
@@ -554,6 +651,10 @@ public class DesktopScreen extends Screen {
         void click(int mx, int my, int button) { }
 
         void onReply(String type, NbtCompound d) { }
+
+        void dragged(int mx, int my, int button) { }
+
+        void released() { }
 
         void charTyped(char c) { }
 
@@ -599,11 +700,12 @@ public class DesktopScreen extends Screen {
         void renderBody(DrawContext ctx, int bx, int by, int bw, int bh) {
             ctx.fill(bx, by, bx + bw, by + 16, 0xFFE4ECF5);
             button(ctx, bx + 2, by + 1, 70, "Сохранить");
-            if (System.currentTimeMillis() - savedAt < 2000) {
-                ctx.drawText(textRenderer, note, bx + 80, by + 4, 0xFF1E7A34, false);
+            button(ctx, bx + 76, by + 1, 50, "Печать");
+            if (System.currentTimeMillis() - savedAt < 4000) {
+                ctx.drawText(textRenderer, textRenderer.trimToWidth(note, bw - 134), bx + 130, by + 4, 0xFF1E7A34, false);
             } else if (path != null) {
-                ctx.drawText(textRenderer, textRenderer.trimToWidth(drive + ":/" + path, bw - 84),
-                        bx + 80, by + 4, 0xFF606060, false);
+                ctx.drawText(textRenderer, textRenderer.trimToWidth(drive + ":/" + path, bw - 134),
+                        bx + 130, by + 4, 0xFF606060, false);
             }
             int ty = by + 16;
             ctx.fill(bx, ty, bx + bw, by + bh, 0xFFFFFFFF);
@@ -626,6 +728,17 @@ public class DesktopScreen extends Screen {
             int by = wy + 22;
             if (my >= by && my < by + 16 && mx >= bx + 2 && mx < bx + 72) {
                 save();
+            } else if (my >= by && my < by + 16 && mx >= bx + 76 && mx < bx + 126) {
+                String doc = path == null ? "Документ" : path.substring(path.lastIndexOf('/') + 1).replaceAll("\\.[^.]*$", "");
+                net("print", doc, "", text.toString());
+            }
+        }
+
+        @Override
+        void onReply(String type, NbtCompound d) {
+            if (type.equals("print")) {
+                note = d.getString("text");
+                savedAt = System.currentTimeMillis();
             }
         }
 
@@ -738,7 +851,7 @@ public class DesktopScreen extends Screen {
         @Override
         void onReply(String type, NbtCompound d) {
             switch (type) {
-                case "msg", "upload" -> lines.add(d.getString("text"));
+                case "msg", "upload", "pass" -> lines.add(d.getString("text"));
                 case "inbox" -> {
                     NbtList l = d.getList("list", NbtElement.STRING_TYPE);
                     if (l.isEmpty()) {
@@ -747,7 +860,9 @@ public class DesktopScreen extends Screen {
                     for (int i = 0; i < l.size(); i++) {
                         String m = l.getString(i);
                         int k = m.indexOf('|');
-                        lines.add("От " + (k < 0 ? "?" : m.substring(0, k)) + ": " + (k < 0 ? m : m.substring(k + 1)));
+                        String from = k < 0 ? "?" : m.substring(0, k);
+                        String body = k < 0 ? m : m.substring(k + 1);
+                        lines.add((from.startsWith("Вы") ? "" : "От ") + from + ": " + body);
                     }
                 }
                 default -> { }
@@ -763,6 +878,7 @@ public class DesktopScreen extends Screen {
                 lines.add("HELP, VER, CLS, DATE, TIME, DIR, TYPE <файл>, WHOAMI, ECHO, EXIT");
                 lines.add("IPCONFIG, MSG <адрес> <текст>, INBOX, RUN <файл>");
                 lines.add("MAKEVIRUS A|B, UPLOAD <сайт.net> <файл> [имя]");
+                lines.add("PASSWD <пароль> - задать пароль (без пароля - убрать)");
             } else if (low.equals("ver")) {
                 lines.add("Microsoft Windows [Version 6.1.7601]");
             } else if (low.equals("cls")) {
@@ -786,6 +902,10 @@ public class DesktopScreen extends Screen {
                         lines.add(s);
                     }
                 }
+            } else if (low.equals("passwd")) {
+                net("set_pass", "", "", "");
+            } else if (low.startsWith("passwd ")) {
+                net("set_pass", c.substring(7).trim(), "", "");
             } else if (low.equals("ipconfig")) {
                 lines.add("Адрес IPv4 . . . . . . : " + (address.isEmpty() ? "не назначен" : address));
             } else if (low.startsWith("msg ")) {
@@ -928,6 +1048,8 @@ public class DesktopScreen extends Screen {
             } else if (e.dir()) {
                 dir = e.path();
                 selected = null;
+            } else if (e.name().toLowerCase().endsWith(".pnt")) {
+                windows.add(new Paint(drive, e.path(), files(drive).getOrDefault(e.path(), "")));
             } else if (e.name().toLowerCase().endsWith(".exe")) {
                 String msg = runContent(e.name(), files(drive).getOrDefault(e.path(), ""));
                 if (!msg.isEmpty()) {
@@ -1793,408 +1915,621 @@ public class DesktopScreen extends Screen {
         }
     }
 
-    // ------------------------------------------------------------ Counter Strike
+    // ------------------------------------------------------------ сообщения
 
-    private class CounterStrike extends Win {
-        private static final String[] MAP = {
-                "################",
-                "#..............#",
-                "#.####....####.#",
-                "#.#..........#.#",
-                "#.#..##..##..#.#",
-                "#....#....#....#",
-                "#....#....#....#",
-                "#..............#",
-                "#..............#",
-                "#....#....#....#",
-                "#....#....#....#",
-                "#.#..##..##..#.#",
-                "#.#..........#.#",
-                "#.####....####.#",
-                "#..............#",
-                "################"};
-        private static final double[][] SPAWNS = {{1.5, 1.5}, {14.5, 1.5}, {1.5, 14.5}, {14.5, 14.5}, {8.5, 3.5}, {8.5, 12.5}};
-        private static final double FOV = 0.66;
-        private static final int MAG = 12;
+    private class Messenger extends Win {
+        private final List<String> msgs = new ArrayList<>();
+        private final StringBuilder toF = new StringBuilder();
+        private final StringBuilder textF = new StringBuilder();
+        private int focus = 1;
+        private String status = "";
+        private long statusAt = 0;
+        private long lastPoll = 0;
 
-        private double px = 8.5;
-        private double py = 8.5;
-        private double ang = 0;
-        private int hp = 100;
-        private int ammo = MAG;
-        private int kills = 0;
-        private int deaths = 0;
-        private double fireCd = 0;
-        private double reloadT = 0;
-        private double flash = 0;
-        private double hurt = 0;
-        private long lastNs = 0;
-        private double[] zbuf = new double[0];
-        private final List<double[]> bots = new ArrayList<>(); // {x, y, hp, перезарядка, таймер возрождения}
-        private final java.util.Random rnd = new java.util.Random();
-
-        CounterStrike() {
-            super("Counter Strike", 300, 220);
-            this.icon = "cs";
-            for (int i = 0; i < 4; i++) {
-                double[] s = SPAWNS[i];
-                bots.add(new double[]{s[0], s[1], 100, 1.5 + i * 0.4, 0});
-            }
+        Messenger() {
+            super("Сообщения", 340, 220);
+            net("inbox", "", "", "");
+            lastPoll = System.currentTimeMillis();
         }
 
-        private boolean isWall(double x, double y) {
-            int ix = (int) Math.floor(x);
-            int iy = (int) Math.floor(y);
-            if (ix < 0 || iy < 0 || ix >= 16 || iy >= 16) {
-                return true;
-            }
-            return MAP[iy].charAt(ix) == '#';
+        private void say(String s) {
+            status = s;
+            statusAt = System.currentTimeMillis();
         }
 
-        private boolean blocked(double x, double y) {
-            return isWall(x - 0.2, y - 0.2) || isWall(x + 0.2, y - 0.2)
-                    || isWall(x - 0.2, y + 0.2) || isWall(x + 0.2, y + 0.2);
-        }
-
-        private boolean down(int key) {
-            return GLFW.glfwGetKey(client.getWindow().getHandle(), key) == GLFW.GLFW_PRESS;
-        }
-
-        private double rayWall(double dx, double dy) {
-            double d = 0;
-            while (d < 30) {
-                d += 0.05;
-                if (isWall(px + dx * d, py + dy * d)) {
-                    return d;
-                }
-            }
-            return 30;
-        }
-
-        private boolean los(double x, double y) {
-            double dx = px - x;
-            double dy = py - y;
-            double dist = Math.sqrt(dx * dx + dy * dy);
-            for (double d = 0.2; d < dist; d += 0.15) {
-                if (isWall(x + dx / dist * d, y + dy / dist * d)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        private void fire() {
-            if (hp <= 0 || fireCd > 0 || reloadT > 0 || ammo <= 0) {
+        private void send() {
+            String to = toF.toString().trim();
+            String t = textF.toString().trim();
+            if (to.isEmpty() || t.isEmpty()) {
+                say("Введите адрес и текст");
                 return;
             }
-            ammo--;
-            fireCd = 0.22;
-            flash = 0.08;
-            double dirX = Math.cos(ang);
-            double dirY = Math.sin(ang);
-            double wall = rayWall(dirX, dirY);
-            int best = -1;
-            double bestD = 1e9;
-            for (int i = 0; i < bots.size(); i++) {
-                double[] b = bots.get(i);
-                if (b[2] <= 0) {
-                    continue;
-                }
-                double dx = b[0] - px;
-                double dy = b[1] - py;
-                double along = dx * dirX + dy * dirY;
-                if (along <= 0.2 || along >= wall) {
-                    continue;
-                }
-                double lat = Math.abs(-dx * dirY + dy * dirX);
-                if (lat < 0.3 && along < bestD) {
-                    bestD = along;
-                    best = i;
-                }
-            }
-            if (best >= 0) {
-                double[] b = bots.get(best);
-                b[2] -= 34;
-                if (b[2] <= 0) {
-                    kills++;
-                    b[4] = 4.0;
-                }
-            }
-            if (ammo == 0) {
-                reloadT = 1.3;
-            }
+            net("msg", to, t, "");
+            textF.setLength(0);
         }
 
-        private void update(double dt) {
-            if (reloadT > 0) {
-                reloadT -= dt;
-                if (reloadT <= 0) {
-                    ammo = MAG;
-                }
-            }
-            fireCd = Math.max(0, fireCd - dt);
-            flash = Math.max(0, flash - dt);
-            hurt = Math.max(0, hurt - dt);
-
-            if (active && hp > 0) {
-                double dirX = Math.cos(ang);
-                double dirY = Math.sin(ang);
-                double mv = 0;
-                double st = 0;
-                if (down(GLFW.GLFW_KEY_W)) {
-                    mv += 1;
-                }
-                if (down(GLFW.GLFW_KEY_S)) {
-                    mv -= 1;
-                }
-                if (down(GLFW.GLFW_KEY_D)) {
-                    st += 1;
-                }
-                if (down(GLFW.GLFW_KEY_A)) {
-                    st -= 1;
-                }
-                if (down(GLFW.GLFW_KEY_Q) || down(GLFW.GLFW_KEY_LEFT)) {
-                    ang -= 2.2 * dt;
-                }
-                if (down(GLFW.GLFW_KEY_E) || down(GLFW.GLFW_KEY_RIGHT)) {
-                    ang += 2.2 * dt;
-                }
-                double sp = 3.0 * dt;
-                double nx = px + (dirX * mv - dirY * st) * sp;
-                double ny = py + (dirY * mv + dirX * st) * sp;
-                if (!blocked(nx, py)) {
-                    px = nx;
-                }
-                if (!blocked(px, ny)) {
-                    py = ny;
-                }
-                if (down(GLFW.GLFW_KEY_SPACE)) {
-                    fire();
-                }
-            }
-
-            for (double[] b : bots) {
-                if (b[2] <= 0) {
-                    b[4] -= dt;
-                    if (b[4] <= 0) {
-                        for (int tries = 0; tries < 8; tries++) {
-                            double[] s = SPAWNS[rnd.nextInt(SPAWNS.length)];
-                            if (Math.hypot(s[0] - px, s[1] - py) > 5) {
-                                b[0] = s[0];
-                                b[1] = s[1];
-                                break;
-                            }
-                        }
-                        b[2] = 100;
-                        b[3] = 1.5;
-                    }
-                    continue;
-                }
-                if (hp <= 0) {
-                    continue;
-                }
-                double dx = px - b[0];
-                double dy = py - b[1];
-                double dist = Math.sqrt(dx * dx + dy * dy);
-                if (dist > 2.0) {
-                    double step = 1.3 * dt;
-                    double nx = b[0] + dx / dist * step;
-                    double ny = b[1] + dy / dist * step;
-                    if (!blocked(nx, b[1])) {
-                        b[0] = nx;
-                    }
-                    if (!blocked(b[0], ny)) {
-                        b[1] = ny;
-                    }
-                }
-                b[3] -= dt;
-                if (dist < 9 && b[3] <= 0 && los(b[0], b[1])) {
-                    b[3] = 1.2 + rnd.nextDouble() * 0.8;
-                    if (rnd.nextDouble() < 0.4) {
-                        hp -= 8;
-                        hurt = 0.3;
-                        if (hp <= 0) {
-                            hp = 0;
-                            deaths++;
-                        }
-                    }
-                }
-            }
+        private void field(DrawContext ctx, int x, int y, int w, StringBuilder sb, int idx) {
+            ctx.fill(x, y, x + w, y + 14, 0xFFFFFFFF);
+            ctx.drawBorder(x, y, w, 14, focus == idx ? 0xFF3B78B8 : 0xFF7F9DB8);
+            String t = sb + ((focus == idx && (System.currentTimeMillis() / 500) % 2 == 0) ? "_" : "");
+            ctx.drawText(textRenderer, textRenderer.trimToWidth(t, w - 6, true), x + 3, y + 3, 0xFF000000, false);
         }
 
         @Override
         void renderBody(DrawContext ctx, int bx, int by, int bw, int bh) {
-            long now = System.nanoTime();
-            double dt = (lastNs == 0 || !active) ? 0 : Math.min(0.05, (now - lastNs) / 1e9);
-            lastNs = active ? now : 0;
-            update(dt);
-
-            int vw = bw;
-            int vh = bh - 24;
-            int cols = vw / 2;
-            if (zbuf.length != cols) {
-                zbuf = new double[cols];
+            long now = System.currentTimeMillis();
+            if (now - lastPoll > 4000) {
+                net("inbox", "", "", "");
+                lastPoll = now;
             }
-            ctx.fillGradient(bx, by, bx + vw, by + vh / 2, 0xFF202830, 0xFF3A4654);
-            ctx.fillGradient(bx, by + vh / 2, bx + vw, by + vh, 0xFF5A5040, 0xFF2A2418);
+            ctx.fill(bx, by, bx + bw, by + bh, 0xFFFFFFFF);
+            ctx.fill(bx, by, bx + bw, by + 18, 0xFFE4ECF5);
+            String me = "Мой адрес: " + (address.isEmpty() ? "не назначен" : address);
+            ctx.drawText(textRenderer, me, bx + 4, by + 5, 0xFF1A3A5C, false);
+            button(ctx, bx + bw - 66, by + 2, 62, "Обновить");
 
-            double dirX = Math.cos(ang);
-            double dirY = Math.sin(ang);
-            double planeX = -dirY * FOV;
-            double planeY = dirX * FOV;
-
-            for (int col = 0; col < cols; col++) {
-                double camX = 2.0 * col / cols - 1;
-                double rdx = dirX + planeX * camX;
-                double rdy = dirY + planeY * camX;
-                int mapX = (int) Math.floor(px);
-                int mapY = (int) Math.floor(py);
-                double ddx = rdx == 0 ? 1e30 : Math.abs(1 / rdx);
-                double ddy = rdy == 0 ? 1e30 : Math.abs(1 / rdy);
-                int stepX;
-                int stepY;
-                double sdx;
-                double sdy;
-                if (rdx < 0) {
-                    stepX = -1;
-                    sdx = (px - mapX) * ddx;
-                } else {
-                    stepX = 1;
-                    sdx = (mapX + 1.0 - px) * ddx;
-                }
-                if (rdy < 0) {
-                    stepY = -1;
-                    sdy = (py - mapY) * ddy;
-                } else {
-                    stepY = 1;
-                    sdy = (mapY + 1.0 - py) * ddy;
-                }
-                int side = 0;
-                boolean hit = false;
-                int guard = 0;
-                while (!hit && guard++ < 64) {
-                    if (sdx < sdy) {
-                        sdx += ddx;
-                        mapX += stepX;
-                        side = 0;
-                    } else {
-                        sdy += ddy;
-                        mapY += stepY;
-                        side = 1;
-                    }
-                    if (isWall(mapX + 0.5, mapY + 0.5)) {
-                        hit = true;
-                    }
-                }
-                double dist = side == 0 ? sdx - ddx : sdy - ddy;
-                if (dist < 0.05) {
-                    dist = 0.05;
-                }
-                zbuf[col] = dist;
-                int lh = (int) (vh / dist);
-                int y0 = Math.max(0, vh / 2 - lh / 2);
-                int y1 = Math.min(vh, vh / 2 + lh / 2);
-                double shade = (side == 1 ? 150 : 205) * Math.max(0.25, 1.0 / (1.0 + dist * 0.12));
-                int r = Math.min(255, (int) (shade * 0.95));
-                int g = Math.min(255, (int) (shade * 0.82));
-                int b = Math.min(255, (int) (shade * 0.6));
-                ctx.fill(bx + col * 2, by + y0, bx + col * 2 + 2, by + y1, 0xFF000000 | (r << 16) | (g << 8) | b);
-            }
-
-            // боты (от дальних к ближним)
-            List<double[]> order = new ArrayList<>();
-            for (int i = 0; i < bots.size(); i++) {
-                double[] bt = bots.get(i);
-                if (bt[2] > 0) {
-                    order.add(new double[]{Math.hypot(bt[0] - px, bt[1] - py), i});
+            List<Object[]> rows = new ArrayList<>();
+            for (String m : msgs) {
+                int k = m.indexOf('|');
+                String from = k < 0 ? "?" : m.substring(0, k);
+                String body = k < 0 ? m : m.substring(k + 1);
+                boolean mine = from.startsWith("Вы");
+                String label = mine ? from + ": " + body : "От " + from + ": " + body;
+                for (OrderedText l : textRenderer.wrapLines(StringVisitable.plain(label), bw - 10)) {
+                    rows.add(new Object[]{l, mine ? 0xFF1A5FB4 : 0xFF000000});
                 }
             }
-            order.sort((p, q) -> Double.compare(q[0], p[0]));
-            double inv = 1.0 / (planeX * dirY - dirX * planeY);
-            for (double[] o : order) {
-                double[] bt = bots.get((int) o[1]);
-                double sx = bt[0] - px;
-                double sy = bt[1] - py;
-                double tx = inv * (dirY * sx - dirX * sy);
-                double ty = inv * (-planeY * sx + planeX * sy);
-                if (ty < 0.15) {
-                    continue;
-                }
-                int scrX = (int) ((vw / 2.0) * (1 + tx / ty));
-                int sh = (int) (vh / ty * 0.9);
-                int sw = Math.max(2, sh / 2);
-                int top = vh / 2 - sh / 2;
-                int bottom = top + sh;
-                int headEnd = top + sh / 4;
-                for (int xx = scrX - sw / 2; xx < scrX + sw / 2; xx += 2) {
-                    int col = xx / 2;
-                    if (xx < 0 || col >= cols || ty >= zbuf[col]) {
-                        continue;
-                    }
-                    int a0 = Math.max(0, headEnd);
-                    int a1 = Math.min(vh, bottom);
-                    if (a1 > a0) {
-                        ctx.fill(bx + xx, by + a0, bx + xx + 2, by + a1, 0xFFB03030);
-                    }
-                    if (Math.abs(xx - scrX) < sw / 4) {
-                        int h0 = Math.max(0, top);
-                        int h1 = Math.min(vh, headEnd);
-                        if (h1 > h0) {
-                            ctx.fill(bx + xx, by + h0, bx + xx + 2, by + h1, 0xFFE0B890);
-                        }
-                    }
-                }
+            int listTop = by + 22;
+            int listBottom = by + bh - 52;
+            int maxRows = Math.max(1, (listBottom - listTop) / 10);
+            int start = Math.max(0, rows.size() - maxRows);
+            for (int i = start; i < rows.size(); i++) {
+                Object[] r = rows.get(i);
+                ctx.drawText(textRenderer, (OrderedText) r[0], bx + 5, listTop + (i - start) * 10, (Integer) r[1], false);
+            }
+            if (msgs.isEmpty()) {
+                ctx.drawText(textRenderer, "Сообщений пока нет.", bx + 5, listTop, 0xFF808080, false);
             }
 
-            // оружие и прицел
-            int cx = bx + vw / 2;
-            ctx.fill(cx - 6, by + vh - 22, cx + 6, by + vh, 0xFF303030);
-            ctx.fill(cx - 2, by + vh - 30, cx + 2, by + vh - 22, 0xFF505050);
-            if (flash > 0) {
-                ctx.fill(cx - 5, by + vh - 38, cx + 5, by + vh - 30, 0xFFFFE060);
-            }
-            ctx.fill(cx - 5, by + vh / 2, cx - 1, by + vh / 2 + 1, 0xFFFFFFFF);
-            ctx.fill(cx + 2, by + vh / 2, cx + 6, by + vh / 2 + 1, 0xFFFFFFFF);
-            ctx.fill(cx, by + vh / 2 - 5, cx + 1, by + vh / 2 - 1, 0xFFFFFFFF);
-            ctx.fill(cx, by + vh / 2 + 2, cx + 1, by + vh / 2 + 6, 0xFFFFFFFF);
-            if (hurt > 0) {
-                ctx.fill(bx, by, bx + vw, by + vh, 0x50FF0000);
-            }
-
-            // панель
-            ctx.fill(bx, by + vh, bx + bw, by + bh, 0xFF202020);
-            String stat = "HP " + hp + "   Патроны " + ammo + (reloadT > 0 ? " (перезарядка)" : "") + "   Убито " + kills;
-            ctx.drawText(textRenderer, textRenderer.trimToWidth(stat, bw - 6), bx + 3, by + vh + 3, 0xFFFFFFFF, false);
-            ctx.drawText(textRenderer, textRenderer.trimToWidth("WASD ходьба, Q/E поворот, Пробел/ЛКМ огонь, R перезарядка", bw - 6),
-                    bx + 3, by + vh + 13, 0xFF909090, false);
-            if (hp <= 0) {
-                String s = "Вы погибли. Нажмите R";
-                ctx.fill(bx + vw / 2 - 70, by + vh / 2 - 10, bx + vw / 2 + 70, by + vh / 2 + 10, 0xFF000000);
-                ctx.drawText(textRenderer, s, bx + (vw - textRenderer.getWidth(s)) / 2, by + vh / 2 - 4, 0xFFFF6060, false);
+            int y1 = by + bh - 46;
+            int y2 = by + bh - 28;
+            ctx.drawText(textRenderer, "Кому:", bx + 4, y1 + 3, 0xFF404040, false);
+            field(ctx, bx + 40, y1, 130, toF, 0);
+            ctx.drawText(textRenderer, "Текст:", bx + 4, y2 + 3, 0xFF404040, false);
+            field(ctx, bx + 40, y2, bw - 110, textF, 1);
+            button(ctx, bx + bw - 66, y2, 62, "Отправить");
+            if (now - statusAt < 4000) {
+                ctx.drawText(textRenderer, textRenderer.trimToWidth(status, bw - 180), bx + 176, y1 + 3, 0xFF1E7A34, false);
             }
         }
 
         @Override
         void click(int mx, int my, int button) {
-            if (button == 0) {
-                fire();
+            if (button != 0) {
+                return;
+            }
+            int bx = wx + 2;
+            int by = wy + 22;
+            int bw = ww - 4;
+            int bh = wh - 24;
+            int y1 = by + bh - 46;
+            int y2 = by + bh - 28;
+            if (in(mx, my, bx + bw - 66, by + 2, 62, 14)) {
+                net("inbox", "", "", "");
+            } else if (in(mx, my, bx + 40, y1, 130, 14)) {
+                focus = 0;
+            } else if (in(mx, my, bx + 40, y2, bw - 110, 14)) {
+                focus = 1;
+            } else if (in(mx, my, bx + bw - 66, y2, 62, 14)) {
+                send();
+            }
+        }
+
+        @Override
+        void charTyped(char c) {
+            if (c < 32 || c == 127) {
+                return;
+            }
+            if (focus == 0) {
+                if (((c >= '0' && c <= '9') || c == '.') && toF.length() < 15) {
+                    toF.append(c);
+                }
+            } else if (textF.length() < 200) {
+                textF.append(c);
             }
         }
 
         @Override
         void key(int code) {
-            if (code != GLFW.GLFW_KEY_R) {
+            StringBuilder sb = focus == 0 ? toF : textF;
+            if (code == GLFW.GLFW_KEY_BACKSPACE && sb.length() > 0) {
+                sb.deleteCharAt(sb.length() - 1);
+            } else if (code == GLFW.GLFW_KEY_ENTER || code == GLFW.GLFW_KEY_KP_ENTER) {
+                if (focus == 0) {
+                    focus = 1;
+                } else {
+                    send();
+                }
+            }
+        }
+
+        @Override
+        void onReply(String type, NbtCompound d) {
+            if (type.equals("inbox")) {
+                msgs.clear();
+                NbtList l = d.getList("list", NbtElement.STRING_TYPE);
+                for (int i = 0; i < l.size(); i++) {
+                    msgs.add(l.getString(i));
+                }
+            } else if (type.equals("msg")) {
+                say(d.getString("text"));
+                net("inbox", "", "", "");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ калькулятор
+
+    private class Calculator extends Win {
+        private static final String[][] KEYS = {
+                {"C", "←", "±", "/"},
+                {"7", "8", "9", "*"},
+                {"4", "5", "6", "-"},
+                {"1", "2", "3", "+"},
+                {"0", ".", "=", "="}};
+
+        private String disp = "0";
+        private double acc = 0;
+        private char op = 0;
+        private boolean fresh = true;
+
+        Calculator() {
+            super("Калькулятор", 164, 200);
+        }
+
+        private String fmt(double v) {
+            if (Double.isNaN(v) || Double.isInfinite(v) || Math.abs(v) > 1e12) {
+                return "Ошибка";
+            }
+            if (v == Math.rint(v)) {
+                return String.valueOf((long) v);
+            }
+            String s = String.format(java.util.Locale.ROOT, "%.8f", v);
+            s = s.replaceAll("0+$", "");
+            return s.endsWith(".") ? s.substring(0, s.length() - 1) : s;
+        }
+
+        private void apply() {
+            double v;
+            try {
+                v = Double.parseDouble(disp);
+            } catch (NumberFormatException e) {
+                v = 0;
+            }
+            if (op == 0) {
+                acc = v;
+            } else {
+                switch (op) {
+                    case '+' -> acc += v;
+                    case '-' -> acc -= v;
+                    case '*' -> acc *= v;
+                    case '/' -> {
+                        if (v == 0) {
+                            disp = "Деление на 0";
+                            acc = 0;
+                            op = 0;
+                            fresh = true;
+                            return;
+                        }
+                        acc /= v;
+                    }
+                    default -> { }
+                }
+            }
+            disp = fmt(acc);
+        }
+
+        private void press(String k) {
+            if (k.length() == 1 && Character.isDigit(k.charAt(0))) {
+                if (fresh) {
+                    disp = k;
+                    fresh = false;
+                } else if (disp.length() < 12) {
+                    disp = disp.equals("0") ? k : disp + k;
+                }
+            } else if (k.equals(".")) {
+                if (fresh) {
+                    disp = "0.";
+                    fresh = false;
+                } else if (!disp.contains(".")) {
+                    disp = disp + ".";
+                }
+            } else if (k.equals("C")) {
+                disp = "0";
+                acc = 0;
+                op = 0;
+                fresh = true;
+            } else if (k.equals("←")) {
+                if (!fresh && disp.length() > 1) {
+                    disp = disp.substring(0, disp.length() - 1);
+                } else {
+                    disp = "0";
+                    fresh = true;
+                }
+            } else if (k.equals("±")) {
+                if (!disp.equals("0") && !disp.equals("Ошибка")) {
+                    disp = disp.startsWith("-") ? disp.substring(1) : "-" + disp;
+                }
+            } else if (k.equals("=")) {
+                apply();
+                op = 0;
+                fresh = true;
+            } else {
+                apply();
+                op = k.charAt(0);
+                fresh = true;
+            }
+        }
+
+        @Override
+        void renderBody(DrawContext ctx, int bx, int by, int bw, int bh) {
+            ctx.fill(bx, by, bx + bw, by + bh, 0xFFE4ECF5);
+            ctx.fill(bx + 2, by + 3, bx + bw - 2, by + 25, 0xFFFFFFFF);
+            ctx.drawBorder(bx + 2, by + 3, bw - 4, 22, 0xFF7F9DB8);
+            String shown = textRenderer.trimToWidth(disp, bw - 14);
+            ctx.drawText(textRenderer, shown, bx + bw - 8 - textRenderer.getWidth(shown), by + 10, 0xFF000000, false);
+            for (int r = 0; r < KEYS.length; r++) {
+                for (int c = 0; c < 4; c++) {
+                    if (r == 4 && c == 3) {
+                        continue;
+                    }
+                    String k = KEYS[r][c];
+                    int w = (r == 4 && c == 2) ? 76 : 36;
+                    int x = bx + 2 + c * 40;
+                    int y = by + 30 + r * 28;
+                    boolean isOp = "/*-+=C".contains(k);
+                    ctx.fill(x, y, x + w, y + 24, isOp ? 0xFFC8D8EC : 0xFFF4F7FB);
+                    ctx.drawBorder(x, y, w, 24, 0xFF7F9DB8);
+                    ctx.drawText(textRenderer, k, x + (w - textRenderer.getWidth(k)) / 2, y + 8, 0xFF000000, false);
+                }
+            }
+        }
+
+        @Override
+        void click(int mx, int my, int button) {
+            if (button != 0) {
                 return;
             }
-            if (hp <= 0) {
-                hp = 100;
-                ammo = MAG;
-                reloadT = 0;
-                px = 8.5;
-                py = 8.5;
-                ang = 0;
-            } else if (reloadT <= 0 && ammo < MAG) {
-                reloadT = 1.3;
+            int bx = wx + 2;
+            int by = wy + 22;
+            if (my < by + 30 || mx < bx + 2) {
+                return;
+            }
+            int r = (my - (by + 30)) / 28;
+            int c = (mx - (bx + 2)) / 40;
+            if (r < 0 || r >= KEYS.length || c < 0 || c > 3) {
+                return;
+            }
+            if ((my - (by + 30)) % 28 >= 24 || (mx - (bx + 2)) % 40 >= 36 && !(r == 4 && c == 3)) {
+                return;
+            }
+            press(KEYS[r][c]);
+        }
+
+        @Override
+        void charTyped(char c) {
+            if (c >= '0' && c <= '9') {
+                press(String.valueOf(c));
+            } else if (c == '.' || c == ',') {
+                press(".");
+            } else if (c == '+' || c == '-' || c == '*' || c == '/') {
+                press(String.valueOf(c));
+            } else if (c == '=') {
+                press("=");
+            } else if (c == 'c' || c == 'C') {
+                press("C");
+            }
+        }
+
+        @Override
+        void key(int code) {
+            if (code == GLFW.GLFW_KEY_ENTER || code == GLFW.GLFW_KEY_KP_ENTER) {
+                press("=");
+            } else if (code == GLFW.GLFW_KEY_BACKSPACE) {
+                press("←");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ Paint
+
+    private class Paint extends Win {
+        private static final int PW = 48;
+        private static final int PH = 32;
+        private static final int CELL = 5;
+        private static final int[] PAL = {0xFF000000, 0xFF7F7F7F, 0xFF880015, 0xFFED1C24, 0xFFFF7F27, 0xFFFFF200,
+                0xFF22B14C, 0xFF00A2E8, 0xFF3F48CC, 0xFFA349A4, 0xFFFFFFFF, 0xFFC3C3C3, 0xFFB97A57, 0xFFFFAEC9,
+                0xFFFFC90E, 0xFFB5E61D};
+
+        private final int[][] px = new int[PH][PW];
+        private int color = 0;
+        private int tool = 0;
+        private int lastX = -1;
+        private int lastY = -1;
+        private char drive;
+        private String path;
+        private String status = "";
+        private long statusAt = 0;
+
+        Paint(char drive, String path, String data) {
+            super(path == null ? "Рисунок — Paint" : path.substring(path.lastIndexOf('/') + 1) + " — Paint", 256, 232);
+            this.drive = drive;
+            this.path = path;
+            for (int[] row : px) {
+                java.util.Arrays.fill(row, 10);
+            }
+            if (data != null && data.startsWith("#PAINT")) {
+                String[] lines = data.split("\n");
+                for (int r = 0; r < PH && r + 1 < lines.length; r++) {
+                    for (int c = 0; c < PW && c < lines[r + 1].length(); c++) {
+                        int v = Character.digit(lines[r + 1].charAt(c), 16);
+                        px[r][c] = v < 0 ? 10 : v;
+                    }
+                }
+            }
+        }
+
+        private void save() {
+            StringBuilder sb = new StringBuilder("#PAINT " + PW + " " + PH + "\n");
+            for (int r = 0; r < PH; r++) {
+                for (int c = 0; c < PW; c++) {
+                    sb.append(Integer.toHexString(px[r][c]));
+                }
+                sb.append('\n');
+            }
+            if (path == null) {
+                int n = 1;
+                String p;
+                do {
+                    p = "Документы/Рисунок " + n + ".pnt";
+                    n++;
+                } while (cFiles.containsKey(p));
+                drive = 'C';
+                path = p;
+            }
+            if (saveFile(drive, path, sb.toString())) {
+                title = path.substring(path.lastIndexOf('/') + 1) + " — Paint";
+                status = "Сохранено: " + path;
+            } else {
+                status = "Диск полон";
+            }
+            statusAt = System.currentTimeMillis();
+        }
+
+        private void dot(int c, int r, int col) {
+            if (c >= 0 && c < PW && r >= 0 && r < PH) {
+                px[r][c] = col;
+            }
+        }
+
+        private void floodFill(int c, int r, int col) {
+            int target = px[r][c];
+            if (target == col) {
+                return;
+            }
+            java.util.Deque<int[]> st = new java.util.ArrayDeque<>();
+            st.push(new int[]{c, r});
+            while (!st.isEmpty()) {
+                int[] p = st.pop();
+                int x = p[0];
+                int y = p[1];
+                if (x < 0 || y < 0 || x >= PW || y >= PH || px[y][x] != target) {
+                    continue;
+                }
+                px[y][x] = col;
+                st.push(new int[]{x + 1, y});
+                st.push(new int[]{x - 1, y});
+                st.push(new int[]{x, y + 1});
+                st.push(new int[]{x, y - 1});
+            }
+        }
+
+        private void paintAt(int mx, int my, int button, boolean drag) {
+            int gx = wx + 2 + 4;
+            int gy = wy + 22 + 34;
+            if (mx < gx || my < gy) {
+                lastX = -1;
+                return;
+            }
+            int c = (mx - gx) / CELL;
+            int r = (my - gy) / CELL;
+            if (c >= PW || r >= PH) {
+                lastX = -1;
+                return;
+            }
+            int col = button == 1 ? 10 : color;
+            if (tool == 1) {
+                if (!drag) {
+                    floodFill(c, r, col);
+                }
+                return;
+            }
+            if (lastX >= 0) {
+                int n = Math.max(Math.abs(c - lastX), Math.abs(r - lastY));
+                for (int i = 0; i <= n; i++) {
+                    int x = lastX + (n == 0 ? 0 : (c - lastX) * i / n);
+                    int y = lastY + (n == 0 ? 0 : (r - lastY) * i / n);
+                    dot(x, y, col);
+                }
+            } else {
+                dot(c, r, col);
+            }
+            lastX = c;
+            lastY = r;
+        }
+
+        @Override
+        void renderBody(DrawContext ctx, int bx, int by, int bw, int bh) {
+            ctx.fill(bx, by, bx + bw, by + bh, 0xFFE4ECF5);
+            button(ctx, bx + 2, by + 1, 50, "Кисть");
+            button(ctx, bx + 54, by + 1, 56, "Заливка");
+            button(ctx, bx + 112, by + 1, 64, "Очистить");
+            button(ctx, bx + 178, by + 1, 66, "Сохранить");
+            ctx.drawBorder(tool == 0 ? bx + 2 : bx + 54, by + 1, tool == 0 ? 50 : 56, 14, 0xFF000000);
+            for (int i = 0; i < 16; i++) {
+                int x = bx + 4 + i * 15;
+                ctx.fill(x, by + 18, x + 13, by + 30, PAL[i]);
+                ctx.drawBorder(x, by + 18, 13, 12, i == color ? 0xFFFFD700 : 0xFF606060);
+            }
+            int gx = bx + 4;
+            int gy = by + 34;
+            for (int r = 0; r < PH; r++) {
+                int c = 0;
+                while (c < PW) {
+                    int v = px[r][c];
+                    int e = c + 1;
+                    while (e < PW && px[r][e] == v) {
+                        e++;
+                    }
+                    ctx.fill(gx + c * CELL, gy + r * CELL, gx + e * CELL, gy + (r + 1) * CELL, PAL[v]);
+                    c = e;
+                }
+            }
+            ctx.drawBorder(gx - 1, gy - 1, PW * CELL + 2, PH * CELL + 2, 0xFF404040);
+            if (System.currentTimeMillis() - statusAt < 4000) {
+                ctx.drawText(textRenderer, textRenderer.trimToWidth(status, bw - 8), bx + 4, by + bh - 11, 0xFF1E7A34, false);
+            }
+        }
+
+        @Override
+        void click(int mx, int my, int button) {
+            int bx = wx + 2;
+            int by = wy + 22;
+            lastX = -1;
+            if (my >= by + 1 && my < by + 15) {
+                if (button != 0) {
+                    return;
+                }
+                if (in(mx, my, bx + 2, by + 1, 50, 14)) {
+                    tool = 0;
+                } else if (in(mx, my, bx + 54, by + 1, 56, 14)) {
+                    tool = 1;
+                } else if (in(mx, my, bx + 112, by + 1, 64, 14)) {
+                    for (int[] row : px) {
+                        java.util.Arrays.fill(row, 10);
+                    }
+                } else if (in(mx, my, bx + 178, by + 1, 66, 14)) {
+                    save();
+                }
+                return;
+            }
+            if (my >= by + 18 && my < by + 30) {
+                int idx = (mx - (bx + 4)) / 15;
+                if (mx >= bx + 4 && idx >= 0 && idx < 16 && button == 0) {
+                    color = idx;
+                }
+                return;
+            }
+            paintAt(mx, my, button, false);
+        }
+
+        @Override
+        void dragged(int mx, int my, int button) {
+            paintAt(mx, my, button, true);
+        }
+
+        @Override
+        void released() {
+            lastX = -1;
+        }
+    }
+
+    // ------------------------------------------------------------ плеер
+
+    private class Player extends Win {
+        private String msg = "";
+        private long msgAt = 0;
+
+        Player() {
+            super("Плеер", 300, 130);
+        }
+
+        void load(java.nio.file.Path p) {
+            String n = p.getFileName().toString().toLowerCase();
+            if (!n.endsWith(".mp3")) {
+                msg = "Нужен файл .mp3";
+                msgAt = System.currentTimeMillis();
+                return;
+            }
+            Mp3Player.INSTANCE.play(p);
+        }
+
+        @Override
+        void renderBody(DrawContext ctx, int bx, int by, int bw, int bh) {
+            Mp3Player mp = Mp3Player.INSTANCE;
+            ctx.fill(bx, by, bx + bw, by + bh, 0xFF14202E);
+            String nm = mp.name().isEmpty() ? "Файл не выбран" : mp.name();
+            ctx.drawText(textRenderer, textRenderer.trimToWidth("♪ " + nm, bw - 12), bx + 6, by + 5, 0xFFFFFFFF, false);
+            long sec = mp.playedMs() / 1000;
+            String state = !mp.isPlaying() ? "Остановлено" : (mp.isPaused() ? "Пауза" : "Воспроизведение");
+            String line2 = state + "   " + String.format("%d:%02d", sec / 60, sec % 60);
+            int c2 = 0xFF8FD3FF;
+            if (!mp.error().isEmpty()) {
+                line2 = "Ошибка: " + mp.error();
+                c2 = 0xFFFF7070;
+            } else if (System.currentTimeMillis() - msgAt < 3000) {
+                line2 = msg;
+                c2 = 0xFFFFD060;
+            }
+            ctx.drawText(textRenderer, textRenderer.trimToWidth(line2, bw - 12), bx + 6, by + 17, c2, false);
+
+            boolean live = mp.isPlaying() && !mp.isPaused();
+            long t = System.currentTimeMillis();
+            for (int i = 0; i < 24; i++) {
+                int h = 3;
+                if (live) {
+                    double a = (Math.sin(t * 0.004 * (1 + i % 5) + i * 1.7) + 1) / 2;
+                    double b = (Math.sin(t * 0.0023 + i) + 1.3) / 2.3;
+                    h = 3 + (int) (26 * a * b);
+                }
+                ctx.fill(bx + 8 + i * 11, by + 62 - h, bx + 16 + i * 11, by + 62, 0xFF3CA55C);
+            }
+            String playLabel = !mp.isPlaying() ? "Играть" : (mp.isPaused() ? "Продолжить" : "Пауза");
+            button(ctx, bx + 6, by + 70, 80, playLabel);
+            button(ctx, bx + 90, by + 70, 50, "Стоп");
+            button(ctx, bx + 144, by + 70, 56, "Громк. -");
+            button(ctx, bx + 204, by + 70, 56, "Громк. +");
+            ctx.drawText(textRenderer, "Громкость: " + Math.round(mp.volume() * 100) + "%", bx + 6, by + 90, 0xFFC0D8F0, false);
+            ctx.drawText(textRenderer, textRenderer.trimToWidth("Перетащите .mp3 файл в окно игры", bw - 12),
+                    bx + 6, by + bh - 12, 0xFF8090A0, false);
+        }
+
+        @Override
+        void click(int mx, int my, int button) {
+            if (button != 0) {
+                return;
+            }
+            Mp3Player mp = Mp3Player.INSTANCE;
+            int bx = wx + 2;
+            int by = wy + 22;
+            if (my < by + 70 || my >= by + 84) {
+                return;
+            }
+            if (mx >= bx + 6 && mx < bx + 86) {
+                if (!mp.hasTrack()) {
+                    msg = "Сначала перетащите файл .mp3";
+                    msgAt = System.currentTimeMillis();
+                } else if (!mp.isPlaying()) {
+                    mp.replay();
+                } else {
+                    mp.togglePause();
+                }
+            } else if (mx >= bx + 90 && mx < bx + 140) {
+                mp.stop();
+            } else if (mx >= bx + 144 && mx < bx + 200) {
+                mp.changeVolume(-0.1f);
+            } else if (mx >= bx + 204 && mx < bx + 260) {
+                mp.changeVolume(0.1f);
             }
         }
     }

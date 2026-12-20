@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "winpc:block/printer"
+    },
+    "facing=east": {
+      "model": "winpc:block/printer",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "winpc:block/printer",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "winpc:block/printer",
+      "y": 270
+    }
+  }
+}

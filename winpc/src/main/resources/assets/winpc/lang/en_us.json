@@ -11,5 +11,6 @@
   "item.winpc.flash_drive": "Flash Drive",
   "message.winpc.flash_in": "Flash drive inserted (drive E:)",
   "message.winpc.flash_out": "Flash drive ejected",
-  "message.winpc.flash_busy": "A flash drive is already inserted. Shift+right-click with an empty hand to eject"
+  "message.winpc.flash_busy": "A flash drive is already inserted. Shift+right-click with an empty hand to eject",
+  "block.winpc.printer": "Printer"
 }
