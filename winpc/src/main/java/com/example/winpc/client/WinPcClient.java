@@ -14,5 +14,14 @@ public class WinPcClient implements ClientModInitializer {
             NbtCompound data = buf.readNbt();
             client.execute(() -> client.setScreen(new DesktopScreen(pos, data)));
         });
+        ClientPlayNetworking.registerGlobalReceiver(WinPcNetworking.NET_REPLY, (client, handler, buf, responseSender) -> {
+            String type = buf.readString(32);
+            NbtCompound data = buf.readNbt();
+            client.execute(() -> {
+                if (client.currentScreen instanceof DesktopScreen ds) {
+                    ds.onNetReply(type, data == null ? new NbtCompound() : data);
+                }
+            });
+        });
     }
 }

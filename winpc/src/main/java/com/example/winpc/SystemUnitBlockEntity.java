@@ -18,6 +18,7 @@ public class SystemUnitBlockEntity extends BlockEntity {
     private final Map<String, String> c = new TreeMap<>();
     private final Map<String, String> e = new TreeMap<>();
     private boolean hasFlash = false;
+    private String address = "";
 
     public SystemUnitBlockEntity(BlockPos pos, BlockState state) {
         super(WinPcMod.SYSTEM_UNIT_BE, pos, state);
@@ -95,6 +96,48 @@ public class SystemUnitBlockEntity extends BlockEntity {
         return stack;
     }
 
+    public String ensureAddress(NetState ns) {
+        if (address.isEmpty()) {
+            address = ns.newAddress();
+            markDirty();
+        }
+        return address;
+    }
+
+    /** Вирус типа А: стирает все диски. */
+    public void wipeAll() {
+        c.clear();
+        e.clear();
+        markDirty();
+    }
+
+    /** Все файлы диска C: (без папок) для кражи. */
+    public Map<String, String> copyFiles() {
+        Map<String, String> out = new TreeMap<>();
+        for (Map.Entry<String, String> en : c.entrySet()) {
+            if (!en.getKey().endsWith("/")) {
+                out.put(en.getKey(), en.getValue());
+            }
+        }
+        return out;
+    }
+
+    /** Добавляет украденные другими вирусами файлы на диск C:. */
+    public int mergeStolen(Map<String, String> files) {
+        int n = 0;
+        for (Map.Entry<String, String> en : files.entrySet()) {
+            if (c.size() >= MAX_FILES) {
+                break;
+            }
+            c.put(en.getKey(), en.getValue());
+            n++;
+        }
+        if (n > 0) {
+            markDirty();
+        }
+        return n;
+    }
+
     /** Содержимое дисков для клиента. */
     public NbtCompound toClientNbt() {
         NbtCompound n = new NbtCompound();
@@ -125,6 +168,7 @@ public class SystemUnitBlockEntity extends BlockEntity {
         nbt.put("c", mapToNbt(c));
         nbt.put("e", mapToNbt(e));
         nbt.putBoolean("hasFlash", hasFlash);
+        nbt.putString("addr", address);
     }
 
     @Override
@@ -135,5 +179,6 @@ public class SystemUnitBlockEntity extends BlockEntity {
         }
         nbtToMap(nbt.getCompound("e"), e);
         hasFlash = nbt.getBoolean("hasFlash");
+        address = nbt.getString("addr");
     }
 }
