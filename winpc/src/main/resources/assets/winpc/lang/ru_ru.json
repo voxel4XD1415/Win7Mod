@@ -5,5 +5,11 @@
   "message.winpc.shutdown": "Windows 7 Максимальная: завершение работы...",
   "message.winpc.monitor_on": "Windows 7 Максимальная — рабочий стол",
   "message.winpc.monitor_standby": "Монитор в режиме ожидания. Включите системный блок (ПКМ)",
-  "message.winpc.monitor_nosignal": "Нет сигнала. Поставьте системный блок вплотную к монитору"
+  "message.winpc.monitor_nosignal": "Нет сигнала. Поставьте системный блок вплотную к монитору",
+  "block.winpc.keyboard": "Клавиатура",
+  "block.winpc.mouse": "Мышь",
+  "item.winpc.flash_drive": "Флешка",
+  "message.winpc.flash_in": "Флешка вставлена (диск E:)",
+  "message.winpc.flash_out": "Флешка извлечена",
+  "message.winpc.flash_busy": "Флешка уже вставлена. Shift+ПКМ пустой рукой, чтобы достать"
 }

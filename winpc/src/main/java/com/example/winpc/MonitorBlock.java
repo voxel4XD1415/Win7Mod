@@ -5,6 +5,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.HorizontalFacingBlock;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.item.ItemPlacementContext;
 import net.minecraft.state.StateManager;
 import net.minecraft.state.property.BooleanProperty;
@@ -51,6 +52,14 @@ public class MonitorBlock extends HorizontalFacingBlock {
         if (world.isClient) {
             return ActionResult.SUCCESS;
         }
+        if (state.get(ON)) {
+            BlockPos unit = findPoweredUnit(world, pos);
+            if (unit != null && player instanceof ServerPlayerEntity sp
+                    && world.getBlockEntity(unit) instanceof SystemUnitBlockEntity su) {
+                WinPcNetworking.sendOpen(sp, unit, su);
+            }
+            return ActionResult.CONSUME;
+        }
         String key;
         if (state.get(ON)) {
             key = "message.winpc.monitor_on";
@@ -72,6 +81,18 @@ public class MonitorBlock extends HorizontalFacingBlock {
             }
         }
         return false;
+    }
+
+    /** Позиция включённого системного блока рядом или null. */
+    public static BlockPos findPoweredUnit(World world, BlockPos pos) {
+        for (Direction d : Direction.values()) {
+            BlockPos np = pos.offset(d);
+            BlockState s = world.getBlockState(np);
+            if (s.isOf(WinPcMod.SYSTEM_UNIT) && s.get(SystemUnitBlock.ON)) {
+                return np;
+            }
+        }
+        return null;
     }
 
     /** Есть ли рядом хоть какой-то системный блок. */
