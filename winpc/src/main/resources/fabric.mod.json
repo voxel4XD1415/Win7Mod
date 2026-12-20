@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "winpc",
+  "version": "${version}",
+  "name": "Windows PC",
+  "description": "Рабочий компьютер: монитор и системный блок с Windows 7 Максимальная.",
+  "authors": [],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.example.winpc.WinPcMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "~1.20.1",
+    "java": ">=17",
+    "fabric-api": "*"
+  }
+}

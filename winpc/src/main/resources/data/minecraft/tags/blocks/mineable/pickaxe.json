@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "winpc:monitor",
+    "winpc:system_unit"
+  ]
+}

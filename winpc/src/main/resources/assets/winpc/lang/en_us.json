@@ -1,0 +1,9 @@
+{
+  "block.winpc.monitor": "Monitor",
+  "block.winpc.system_unit": "System Unit",
+  "message.winpc.boot": "Windows 7 Ultimate: startup complete",
+  "message.winpc.shutdown": "Windows 7 Ultimate: shutting down...",
+  "message.winpc.monitor_on": "Windows 7 Ultimate - desktop",
+  "message.winpc.monitor_standby": "Monitor on standby. Turn on the system unit (right-click)",
+  "message.winpc.monitor_nosignal": "No signal. Place a system unit right next to the monitor"
+}

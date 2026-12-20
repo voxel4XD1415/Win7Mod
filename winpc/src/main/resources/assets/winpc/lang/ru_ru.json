@@ -1,0 +1,9 @@
+{
+  "block.winpc.monitor": "Монитор",
+  "block.winpc.system_unit": "Системный блок",
+  "message.winpc.boot": "Windows 7 Максимальная: загрузка завершена",
+  "message.winpc.shutdown": "Windows 7 Максимальная: завершение работы...",
+  "message.winpc.monitor_on": "Windows 7 Максимальная — рабочий стол",
+  "message.winpc.monitor_standby": "Монитор в режиме ожидания. Включите системный блок (ПКМ)",
+  "message.winpc.monitor_nosignal": "Нет сигнала. Поставьте системный блок вплотную к монитору"
+}
